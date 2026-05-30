@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Extractor de Inscripciones – CURSOS FINDES</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', Arial, sans-serif; background: #f0f2f5; color: #222; min-height: 100vh; }
+  header { background: #1a3a5c; color: white; padding: 18px 32px; }
+  header .logo { font-size: 22px; font-weight: 700; letter-spacing: 1px; }
+  header .subtitle { font-size: 13px; opacity: .75; margin-top: 2px; }
+  .container { max-width: 1100px; margin: 32px auto; padding: 0 24px; }
+
+  /* Drop zone */
+  .dropzone {
+    border: 2.5px dashed #7aabcf; border-radius: 12px; background: white;
+    padding: 48px 24px; text-align: center; cursor: pointer;
+    transition: border-color .2s, background .2s; position: relative;
+  }
+  .dropzone.hover { border-color: #1a3a5c; background: #eaf3fb; }
+  .dropzone input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+  .dropzone .icon { font-size: 48px; margin-bottom: 12px; }
+  .dropzone h2 { font-size: 18px; color: #1a3a5c; margin-bottom: 6px; }
+  .dropzone p { font-size: 13px; color: #666; }
+  .dropzone .file-name { display: none; margin-top: 14px; font-size: 14px; font-weight: 600; color: #1a7a3c; }
+
+  .info-section { display: none; margin-top: 28px; }
+
+  /* Editable course card */
+  .course-card {
+    background: white; border-radius: 10px; padding: 20px 24px;
+    margin-bottom: 20px; border-left: 5px solid #1a3a5c;
+    box-shadow: 0 1px 6px rgba(0,0,0,.07);
+  }
+  .course-card h3 { font-size: 15px; color: #1a3a5c; margin-bottom: 14px; }
+  .fields-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .field-group { display: flex; flex-direction: column; gap: 4px; }
+  .field-group.full { grid-column: 1 / -1; }
+  .field-group label { font-size: 11px; font-weight: 700; color: #555; text-transform: uppercase; }
+  .field-group input {
+    border: 1px solid #d0daea; border-radius: 6px; padding: 8px 10px;
+    font-size: 13px; color: #1a3a5c; font-weight: 600;
+    transition: border-color .15s; text-transform: uppercase;
+  }
+  .field-group input:focus { outline: none; border-color: #1a3a5c; }
+
+  /* Copy block for header */
+  .copy-block {
+    background: white; border-radius: 10px; box-shadow: 0 1px 6px rgba(0,0,0,.07);
+    margin-bottom: 20px; overflow: hidden;
+  }
+  .copy-block-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 20px; border-bottom: 1px solid #e8e8e8;
+    background: #f7f9fc;
+  }
+  .copy-block-header h3 { font-size: 14px; color: #1a3a5c; font-weight: 700; }
+  .copy-block-body { padding: 14px 20px; background: #fafbfd; display: flex; flex-direction: column; gap: 10px; }
+  .cell-row { display: flex; align-items: center; gap: 10px; }
+  .cell-tag {
+    background: #dce8f8; color: #1a3a5c; border-radius: 4px;
+    padding: 3px 8px; font-size: 12px; font-weight: 700; white-space: nowrap; min-width: 36px; text-align: center;
+  }
+  .cell-val {
+    flex: 1; font-size: 13px; color: #333; background: white;
+    border: 1px solid #e0e8f0; border-radius: 6px; padding: 7px 12px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-transform: uppercase;
+  }
+  .btn-copy-cell {
+    padding: 7px 14px; border-radius: 6px; font-size: 12px; font-weight: 700;
+    cursor: pointer; border: none; background: #1a3a5c; color: white;
+    white-space: nowrap; transition: background .15s;
+  }
+  .btn-copy-cell:hover { background: #0f2540; }
+  .btn-copy-cell.copied { background: #1a7a3c; }
+
+  /* Table */
+  .table-card { background: white; border-radius: 10px; box-shadow: 0 1px 6px rgba(0,0,0,.07); overflow: hidden; }
+  .table-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 20px; border-bottom: 1px solid #e8e8e8;
+  }
+  .table-header h3 { font-size: 15px; color: #1a3a5c; }
+  .badge { background: #1a3a5c; color: white; border-radius: 20px; padding: 3px 12px; font-size: 12px; font-weight: 600; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead th { background: #1a3a5c; color: white; padding: 10px 14px; text-align: left; white-space: nowrap; font-size: 12px; text-transform: uppercase; letter-spacing: .4px; }
+  tbody tr:nth-child(even) { background: #f7f9fc; }
+  tbody tr:hover { background: #eaf3fb; }
+  tbody td { padding: 9px 14px; border-bottom: 1px solid #eee; white-space: nowrap; text-transform: uppercase; }
+  td.num { color: #888; font-weight: 600; text-align: center; }
+  td.prm { font-family: monospace; color: #1a3a5c; font-weight: 700; font-size: 12px; }
+
+  /* Buttons */
+  .actions { display: flex; gap: 12px; padding: 16px 20px; border-top: 1px solid #e8e8e8; flex-wrap: wrap; align-items: center; }
+  .btn {
+    padding: 10px 22px; border-radius: 7px; font-size: 14px; font-weight: 700;
+    cursor: pointer; border: none; transition: all .15s; display: flex; align-items: center; gap: 8px;
+  }
+  .btn-primary { background: #1a3a5c; color: white; }
+  .btn-primary:hover { background: #0f2540; }
+  .btn-green { background: #1a7a3c; color: white; }
+  .btn-green:hover { background: #145e2d; }
+  .btn-secondary { background: #e8f0fe; color: #1a3a5c; }
+  .btn-secondary:hover { background: #d0e2ff; }
+
+  /* Instructions */
+  .instructions {
+    background: #fffbe6; border: 1px solid #ffe58f; border-radius: 8px;
+    padding: 14px 18px; font-size: 13px; color: #7a5c00; margin-top: 16px; line-height: 1.8;
+  }
+  .instructions strong { color: #5c4000; }
+  .step { display: flex; gap: 10px; margin-bottom: 6px; }
+  .step-num {
+    background: #faad14; color: white; border-radius: 50%;
+    width: 20px; height: 20px; min-width: 20px; display: flex; align-items: center;
+    justify-content: center; font-size: 11px; font-weight: 700; margin-top: 1px;
+  }
+
+  /* Toast */
+  .toast {
+    position: fixed; bottom: 28px; right: 28px; color: white;
+    padding: 14px 22px; border-radius: 10px; font-weight: 600; font-size: 14px;
+    box-shadow: 0 4px 16px rgba(0,0,0,.2); transform: translateY(80px);
+    opacity: 0; transition: all .3s; z-index: 999; display: flex; align-items: center; gap: 10px;
+  }
+  .toast.show { transform: translateY(0); opacity: 1; }
+  .toast-enc { background: #1a3a5c; }
+  .toast-part { background: #1a7a3c; }
+
+  .error-msg {
+    background: #fff2f0; border: 1px solid #ffccc7; color: #cf1322;
+    padding: 12px 16px; border-radius: 8px; margin-top: 16px; font-size: 13px; display: none;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="logo">📋 EXTRACTOR DE INSCRIPCIONES</div>
+    <div class="subtitle">CURSOS FINDES — Lista de Asistencia</div>
+  </div>
+</header>
+
+<div class="container">
+
+  <div class="dropzone" id="dropzone">
+    <input type="file" id="fileInput" accept=".xls,.xlsx" />
+    <div class="icon">📂</div>
+    <h2>Arrastra aquí el archivo XLS de inscripciones</h2>
+    <p>o haz clic para seleccionarlo &nbsp;•&nbsp; Formatos: .xls / .xlsx</p>
+    <div class="file-name" id="fileName"></div>
+  </div>
+
+  <div class="error-msg" id="errorMsg"></div>
+
+  <div class="info-section" id="infoSection">
+
+    <!-- Editable course fields -->
+    <div class="course-card">
+      <h3>📚 Datos del Curso — editables antes de copiar</h3>
+      <div class="fields-grid">
+        <div class="field-group full">
+          <label>Nombre del Curso (A5)</label>
+          <input type="text" id="fCurso" />
+        </div>
+        <div class="field-group">
+          <label>Nombre del Instructor (A6)</label>
+          <input type="text" id="fInstructor" placeholder="Ej. LETICIA MARTINEZ" />
+        </div>
+        <div class="field-group">
+          <label>Fecha (A6 — junto al instructor)</label>
+          <input type="text" id="fFecha" placeholder="Ej. del 07 de marzo al 16 de mayo de 2026" />
+        </div>
+        <div class="field-group">
+          <label>Horario (B7)</label>
+          <input type="text" id="fHorario" placeholder="Ej. 8.00 a 14.00 Hrs" />
+        </div>
+        <div class="field-group">
+          <label>Duración (D7)</label>
+          <input type="text" id="fDuracion" placeholder="Ej. 50 Hrs" />
+        </div>
+      </div>
+    </div>
+
+    <!-- Encabezado celda por celda -->
+    <div class="copy-block">
+      <div class="copy-block-header">
+        <h3>📌 Encabezado — copia cada celda y pégala en Excel</h3>
+      </div>
+      <div class="copy-block-body" id="headerPreview"></div>
+    </div>
+
+    <!-- Participants table + copy -->
+    <div class="table-card">
+      <div class="table-header">
+        <h3>👥 Participantes — filas desde la 12</h3>
+        <span class="badge" id="countBadge">0 registros</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>PRM</th>
+              <th>No.</th>
+              <th>Empresa</th>
+              <th>Funcionario / Nombre</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+      <div class="actions">
+        <button class="btn btn-green" onclick="copiarParticipantes()">📋 COPIAR PARTICIPANTES</button>
+        <button class="btn btn-secondary" onclick="resetApp()">🔄 Cargar otro archivo</button>
+      </div>
+    </div>
+
+    <div class="instructions">
+      <strong>¿Cómo pegar en el XLSX de Lista de Asistencia?</strong>
+      <br><br>
+      <div class="step"><span class="step-num">1</span><span>Para cada celda del encabezado (A5, A6, A7, B7, D7): clic en <strong>"📋 Copiar"</strong> → en Excel clic en esa celda → <strong>Ctrl+V</strong>.<br>Al ser celdas combinadas, se pegan de una en una sin error.</span></div>
+      <div class="step"><span class="step-num">2</span><span>Clic en <strong>"COPIAR PARTICIPANTES"</strong> → clic en celda <strong>A12</strong> → <strong>Ctrl+V</strong>.<br>Llena las columnas A, B, C y D con todos los registros.</span></div>
+    </div>
+
+  </div>
+</div>
+
+<div class="toast" id="toastPart">✅ ¡Participantes copiados! — pega en A12</div>
+
+<script>
+  let participantes = [];
+  let cursoInfo = { curso: '', instructor: '', fecha: '', horario: '', duracion: '' };
+
+  // Live preview update on input change
+  ['fCurso','fInstructor','fFecha','fHorario','fDuracion'].forEach(id => {
+    document.getElementById(id).addEventListener('input', actualizarPreview);
+  });
+
+  // Drag & drop
+  const dz = document.getElementById('dropzone');
+  dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('hover'); });
+  dz.addEventListener('dragleave', () => dz.classList.remove('hover'));
+  dz.addEventListener('drop', e => {
+    e.preventDefault(); dz.classList.remove('hover');
+    if (e.dataTransfer.files[0]) procesarArchivo(e.dataTransfer.files[0]);
+  });
+  document.getElementById('fileInput').addEventListener('change', e => {
+    if (e.target.files[0]) procesarArchivo(e.target.files[0]);
+  });
+
+  function procesarArchivo(file) {
+    const ext = file.name.slice(file.name.lastIndexOf('.')).toLowerCase();
+    if (!['.xls','.xlsx'].includes(ext)) { mostrarError('Solo se aceptan archivos .xls o .xlsx'); return; }
+    ocultarError();
+    document.getElementById('fileName').textContent = '📄 ' + file.name;
+    document.getElementById('fileName').style.display = 'block';
+    const reader = new FileReader();
+    reader.onload = e => {
+      try {
+        const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array', cellDates: true });
+        const sh = wb.Sheets[wb.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(sh, { header: 1, defval: '' });
+        parsearDatos(rows);
+      } catch(err) { mostrarError('Error al leer el archivo: ' + err.message); }
+    };
+    reader.readAsArrayBuffer(file);
+  }
+
+  function parsearDatos(rows) {
+    // ── Extraer info del curso de las primeras filas ──
+    let curso = '', duracion = '', fechas = '', profr = '', horario = '';
+    for (let r = 0; r < Math.min(6, rows.length); r++) {
+      const line = rows[r].filter(c => String(c).trim()).join(' ').trim();
+      const up = line.toUpperCase();
+      if (up.includes('CURSO')) {
+        curso = line.replace(/CURSO[:\s]*/i, '').split(/\r?\n/)[0].trim();
+      }
+      // Duración viene en B2 (fila índice 1, columna índice 1)
+      // Ej: "DURACIÓN: 50 HORAS"
+      if (r === 1) {
+        const raw = String(rows[r][1] || '').trim();
+        const m = raw.match(/(\d+)\s*(HORAS?|HRS?)/i);
+        if (m) duracion = m[1] + ' HRS';
+      }
+      // Fecha y horario vienen en B3 (fila índice 2, columna índice 1)
+      // Ej: "DEL 7 DE MARZO AL 16 DE MAYO. SÁBADOS DE LAS 8 A 13 HRS $17,450.00"
+      if (r === 2) {
+        let raw = String(rows[r][1] || '').trim();
+        // Quitar precio al final
+        raw = raw.replace(/\s*\$[\d,\.]+.*$/,'').trim();
+        // Separar horario (patrón: "DE LAS X A Y HRS" o "DE X A Y HRS" o "X A Y HRS")
+        const horMatch = raw.match(/\s*(DE\s+LAS\s+[\d:\.]+\s+A\s+[\d:\.]+\s*HRS?)/i)
+                      || raw.match(/\s*([\d:\.]+\s+A\s+[\d:\.]+\s*HRS?)/i);
+        if (horMatch) {
+          horario = horMatch[1].trim();
+          fechas  = raw.replace(horMatch[0], '').trim().replace(/\.$/, '').trim();
+        } else {
+          fechas = raw;
+        }
+      }
+      if (up.includes('PROFR')) {
+        profr = line.replace(/PROFR[:\s]*/i,'').trim();
+      }
+    }
+
+    // Pre-llenar campos editables
+    document.getElementById('fCurso').value      = (curso || 'ACTUALIZACIÓN INTEGRAL EN NORMAS DE INFORMACIÓN FINANCIERA NIF').toUpperCase();
+    document.getElementById('fInstructor').value = profr.toUpperCase();
+    document.getElementById('fFecha').value      = fechas.toUpperCase();
+    document.getElementById('fHorario').value    = horario.toUpperCase();
+    document.getElementById('fDuracion').value   = (duracion || '50 Hrs').toUpperCase();
+
+    // ── Buscar fila de encabezado de participantes ──
+    let headerRow = -1;
+    for (let r = 0; r < rows.length; r++) {
+      const line = rows[r].map(c => String(c).toUpperCase()).join('|');
+      if (line.includes('EMPRESA') && line.includes('FUNCIONARIO')) { headerRow = r; break; }
+    }
+    if (headerRow === -1) { mostrarError('No se encontró la fila de encabezados (Empresa / Funcionario).'); return; }
+
+    const hdr = rows[headerRow].map(c => String(c).toUpperCase().trim());
+    const idx = {
+      prm: 0,
+      no:          hdr.findIndex(c => c === 'NO' || c === 'NO.' || c === 'N°' || c === '#'),
+      empresa:     hdr.findIndex(c => c.includes('EMPRESA')),
+      funcionario: hdr.findIndex(c => c.includes('FUNCIONARIO') || c.includes('NOMBRE')),
+    };
+    if (idx.no === -1) idx.no = 1;
+    if (idx.empresa === -1) idx.empresa = 2;
+    if (idx.funcionario === -1) idx.funcionario = 3;
+
+    participantes = [];
+    for (let r = headerRow + 1; r < rows.length; r++) {
+      const row = rows[r];
+      const no = String(row[idx.no] || '').trim();
+      const empresa = String(row[idx.empresa] || '').trim();
+      const funcionario = String(row[idx.funcionario] || '').trim();
+      if (!empresa && !funcionario) continue;
+      participantes.push({
+        prm: String(row[idx.prm] || '').trim().toUpperCase(),
+        no:  no.toUpperCase(),
+        empresa: empresa.toUpperCase(),
+        funcionario: funcionario.toUpperCase(),
+      });
+    }
+
+    document.getElementById('countBadge').textContent = participantes.length + ' registros';
+
+    const tbody = document.getElementById('tableBody');
+    tbody.innerHTML = '';
+    participantes.forEach(p => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td class="prm">${esc(p.prm)}</td>
+        <td class="num">${esc(p.no)}</td>
+        <td>${esc(p.empresa)}</td>
+        <td><strong>${esc(p.funcionario)}</strong></td>
+      `;
+      tbody.appendChild(tr);
+    });
+
+    actualizarPreview();
+    document.getElementById('infoSection').style.display = 'block';
+  }
+
+  function actualizarPreview() {
+    const curso      = document.getElementById('fCurso').value.toUpperCase();
+    const instructor = document.getElementById('fInstructor').value.toUpperCase();
+    const fecha      = document.getElementById('fFecha').value.toUpperCase();
+    const horario    = document.getElementById('fHorario').value.toUpperCase();
+    const duracion   = document.getElementById('fDuracion').value.toUpperCase();
+
+    window._celdas = [
+      { ref: 'A5', val: `NOMBRE DEL CURSO:  ${curso}` },
+      { ref: 'A6', val: `NOMBRE DEL INSTRUCTOR: ${instructor}                   FECHA: ${fecha}` },
+      { ref: 'A7', val: 'HORARIO:' },
+      { ref: 'B7', val: horario },
+      { ref: 'D7', val: `DURACIÓN: ${duracion}` },
+    ];
+
+    document.getElementById('headerPreview').innerHTML = window._celdas.map((c, i) => `
+      <div class="cell-row">
+        <span class="cell-tag">${c.ref}</span>
+        <span class="cell-val" title="${esc(c.val)}">${esc(c.val)}</span>
+        <button class="btn-copy-cell" id="btnCell${i}" onclick="copiarCelda(${i},this)">📋 Copiar</button>
+      </div>
+    `).join('');
+  }
+
+  function copiarCelda(idx, btn) {
+    copiarAlPortapapeles(window._celdas[idx].val, null);
+    btn.textContent = '✅ Copiado';
+    btn.classList.add('copied');
+    setTimeout(() => { btn.textContent = '📋 Copiar'; btn.classList.remove('copied'); }, 2500);
+  }
+
+  function copiarParticipantes() {
+    if (!participantes.length) return;
+    const tsv = participantes.map(p =>
+      [p.prm, p.no, p.empresa, p.funcionario].join('\t')
+    ).join('\n');
+    copiarAlPortapapeles(tsv, 'toastPart');
+  }
+
+  function copiarAlPortapapeles(text, toastId) {
+    const mostrar = () => {
+      if (!toastId) return;
+      const t = document.getElementById(toastId);
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 3500);
+    };
+    navigator.clipboard.writeText(text).then(mostrar).catch(() => {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); document.body.removeChild(ta);
+      mostrar();
+    });
+  }
+
+  function esc(str) {
+    return String(str || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  function mostrarError(msg) {
+    document.getElementById('errorMsg').textContent = '⚠️ ' + msg;
+    document.getElementById('errorMsg').style.display = 'block';
+    document.getElementById('infoSection').style.display = 'none';
+  }
+
+  function ocultarError() { document.getElementById('errorMsg').style.display = 'none'; }
+
+  function resetApp() {
+    participantes = [];
+    document.getElementById('infoSection').style.display = 'none';
+    document.getElementById('fileName').style.display = 'none';
+    document.getElementById('fileInput').value = '';
+    ocultarError();
+  }
+</script>
+</body>
+</html>
